@@ -1,21 +1,149 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { money, products } from "./data";
-import { catalogCategories, productTypeOptions } from "./taxonomy";
+import { productTypeOptions } from "./taxonomy";
+import { useCategories } from "./useCategories";
 import { useStore } from "./store";
 import { Icon, PageHead, ProductCard } from "./ui";
+import { useProducts } from "./useProducts";
+import DatabaseProductCard from "./DatabaseProductCard";
 
 export function CatalogHub() {
+  const {
+  products: dbProducts,
+  loading: productsLoading,
+  error: productsError,
+} = useProducts();
+
+  const {
+  categories: dbCategories,
+  loading: categoriesLoading,
+  error: categoriesError
+} = useCategories();
+
+const catalogCategories = dbCategories
+  .filter((category) => category.parent_id === null)
+  .map((category) => {
+
+    const children = dbCategories.filter(
+      (child) => child.parent_id === category.id
+    );
+
+    return {
+      id: category.id,
+      name: category.name,
+      icon: category.name.charAt(0),
+      subcategories: children.map(
+        (child) => child.name
+      ),
+      productCategories: [
+        category.name,
+        ...children.map((child) => child.name)
+      ],
+    };
+  });
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const [categoryId, setCategoryId] = useState(params.get("category") || "living");
+const [categoryId, setCategoryId] = useState(
+  params.get("category") || ""
+);
   const [subcategory, setSubcategory] = useState("");
   const [open, setOpen] = useState<string[]>([categoryId]);
   const [tab, setTab] = useState<"products" | "types" | "specs">("products");
   const [search, setSearch] = useState(params.get("q") || "");
-  const category = catalogCategories.find((item) => item.id === categoryId) || catalogCategories[0];
-  const matchingCategories = catalogCategories.filter((item) => `${item.name} ${item.subcategories.join(" ")}`.includes(search));
-  const categoryProducts = products.filter((product) => !category.productCategories || category.productCategories.includes(product.category)).filter((product) => !search || `${product.name} ${product.category} ${product.material} ${product.style}`.includes(search));
+if (categoriesLoading) {
+  return (
+    <div className="content" dir="rtl">
+      <h2>טוען קטגוריות...</h2>
+    </div>
+  );
+}
+
+if (categoriesError) {
+  return (
+    <div className="content" dir="rtl">
+      <h2>שגיאה בטעינת הקטגוריות</h2>
+      <p>{categoriesError}</p>
+    </div>
+  );
+}
+
+if (catalogCategories.length === 0) {
+  return (
+    <div className="content" dir="rtl">
+      <h2>עדיין אין קטגוריות להצגה</h2>
+    </div>
+  );
+}
+
+const category =
+  catalogCategories.find(
+    (item) => item.id === categoryId
+  ) || catalogCategories[0];
+    const matchingCategories = catalogCategories.filter((item) => `${item.name} ${item.subcategories.join(" ")}`.includes(search));
+function getDescendantIds(
+  parentId: string,
+  visited = new Set<string>()
+): string[] {
+  if (visited.has(parentId)) return [];
+
+  visited.add(parentId);
+
+  const children = dbCategories.filter(
+    (item) => item.parent_id === parentId
+  );
+
+  return [
+    parentId,
+    ...children.flatMap((child) =>
+      getDescendantIds(child.id, visited)
+    ),
+  ];
+}
+
+const selectedSubcategory = dbCategories.find(
+  (item) =>
+    item.parent_id === category.id &&
+    item.name === subcategory
+);
+
+const allowedCategoryIds = getDescendantIds(
+  selectedSubcategory?.id || category.id
+);
+
+const categoryProducts = dbProducts.filter(
+  (product) => {
+    const matchesCategory =
+      product.category_id !== null &&
+      allowedCategoryIds.includes(product.category_id);
+
+    const searchText = [
+      product.name,
+      product.description,
+      product.material,
+      product.color,
+      product.style,
+      product.sku,
+    ]
+      .filter(Boolean)
+      .join(" ")
+      .toLowerCase();
+
+    const matchesSearch = searchText.includes(
+      search.trim().toLowerCase()
+    );
+
+    return matchesCategory && matchesSearch;
+  }
+);
+
+if (productsLoading) {
+  return <div dir="rtl">טוען מוצרים...</div>;
+}
+
+if (productsError) {
+  return <div dir="rtl">{productsError}</div>;
+}
   const selectCategory = (id: string) => {
     setCategoryId(id);
     setSubcategory("");
@@ -23,7 +151,7 @@ export function CatalogHub() {
     setOpen((old) => old.includes(id) ? old : [...old, id]);
   };
   return <div className="content catalog-hub">
-    <PageHead eyebrow="קטלוג SPACORA" title="כל מה שצריך לחלל" text="בחרו תחום, פתחו תת־קטגוריה והגיעו למוצר המדויק." action={<span className="verified-catalog"><Icon name="check" /> נתוני הדגמה מסומנים</span>} />
+    <PageHead eyebrow="קטלוג SPACORA" title="כל מה שצריך לחלל" text="בחרו תחום, פתחו תת־קטגוריה והגיעו למוצר המדויק." action={<span className="verified-catalog"><Icon name="check" /> קטגוריות האתר</span>} />
     <div className="catalog-global-search"><Icon name="search" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="חיפוש מוצר, קטגוריה, חומר או סגנון..." />{search && <button onClick={() => setSearch("")}><Icon name="x" size={16} /></button>}</div>
     <div className="catalog-hub-layout">
       <aside className="category-tree">
@@ -45,8 +173,11 @@ export function CatalogHub() {
         </div>
         {tab === "types" ? <div className="subcategory-grid">{category.subcategories.map((name) => <button className={subcategory === name ? "selected" : ""} onClick={() => { setSubcategory(name); setTab("products"); }} key={name}><span>{name}</span><Icon name="chevron" /></button>)}</div> :
         tab === "specs" ? <CategorySpecs category={category.name} /> :
-        <><div className="category-products-head"><div><h3>{subcategory || `כל מוצרי ${category.name}`}</h3><span>{categoryProducts.length ? `${categoryProducts.length} מוצרי הדגמה זמינים` : "ממתין לקטלוג ספק מאומת"}</span></div>{categoryProducts.length > 0 && <select aria-label="מיון מוצרים"><option>המומלצים ביותר</option><option>מחיר מהנמוך לגבוה</option><option>זמן אספקה</option></select>}</div>
-        {categoryProducts.length ? <div className="catalog-grid">{categoryProducts.map((product) => <ProductCard id={product.id} key={product.id} />)}</div> : <div className="catalog-empty-category"><Icon name="grid" size={34} /><h3>עדיין אין מוצרים מאומתים בקטגוריה הזו</h3><p>לא נציג מוצר, מלאי או מחיר שלא התקבלו מספק. אפשר לשלוח בקשה לעיצוב אישי או לבחור קטגוריה אחרת.</p><div><button className="primary" onClick={() => navigate("/new-project")}>בקשה לעיצוב אישי</button><button className="secondary" onClick={() => selectCategory("living")}>הצגת מוצרי סלון</button></div></div>}</>}
+        <><div className="category-products-head"><div><h3>{subcategory || `כל מוצרי ${category.name}`}</h3><span>{categoryProducts.length ? `${categoryProducts.length} מוצרים זמינים` : "ממתין לקטלוג ספק מאומת"}</span></div>{categoryProducts.length > 0 && <select aria-label="מיון מוצרים"><option>המומלצים ביותר</option><option>מחיר מהנמוך לגבוה</option><option>זמן אספקה</option></select>}</div>
+        {categoryProducts.length ? <div className="catalog-grid">{categoryProducts.map((product) =><DatabaseProductCard
+  product={product}
+  key={product.id}
+/>)}</div> : <div className="catalog-empty-category"><Icon name="grid" size={34} /><h3>עדיין אין מוצרים מאומתים בקטגוריה הזו</h3><p>לא נציג מוצר, מלאי או מחיר שלא התקבלו מספק. אפשר לשלוח בקשה לעיצוב אישי או לבחור קטגוריה אחרת.</p><div><button className="primary" onClick={() => navigate("/new-project")}>בקשה לעיצוב אישי</button><button className="secondary" onClick={() => selectCategory("living")}>הצגת מוצרי סלון</button></div></div>}</>}
       </main>
     </div>
   </div>;

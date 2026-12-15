@@ -4,8 +4,31 @@ import { AIStudio, Cart, Checkout, Compare, Inspirations, Messages, NotFound, Or
 import { DesignStudio, SimpleHome, SimpleNewProject } from "./core";
 import { CatalogHub, RichProductPage } from "./catalog";
 import { AuthForm, AuthLanding } from "./auth";
+import AdminDashboard from "./admin/AdminDashboard";
+import AdminRoute from "./admin/AdminRoute";
+import AdminProducts from "./admin/AdminProducts";
+import AdminCategories from "./admin/AdminCategories";
 
 export const router = createBrowserRouter([
+  {
+    path: "/admin",
+    Component: AdminRoute,
+    children: [
+      {
+        index: true,
+        Component: AdminDashboard,
+      },
+      {
+        path: "products",
+        Component: AdminProducts,
+      },
+      {
+        path: "categories",
+        Component: AdminCategories,
+      },
+    ],
+  },
+  
   { path: "/", Component: AuthLanding },
   { path: "/welcome", Component: AuthLanding },
   { path: "/login", element: <AuthForm mode="login" /> },

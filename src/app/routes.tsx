@@ -1,11 +1,14 @@
 import { createBrowserRouter } from "react-router";
 import { Shell } from "./ui";
-import { AIStudio, Cart, Checkout, Compare, Inspirations, Login, Messages, NotFound, Orders, Portal, Professionals, Profile, Projects, Quotes, Saved } from "./pages";
+import { AIStudio, Cart, Checkout, Compare, Inspirations, Messages, NotFound, Orders, Portal, Professionals, Profile, Projects, Quotes, Saved } from "./pages";
 import { DesignStudio, SimpleHome, SimpleNewProject } from "./core";
 import { CatalogHub, RichProductPage } from "./catalog";
+import { AuthForm, AuthLanding } from "./auth";
 
 export const router = createBrowserRouter([
-  { path: "/login", Component: Login },
+  { path: "/welcome", Component: AuthLanding },
+  { path: "/login", element: <AuthForm mode="login" /> },
+  { path: "/signup", element: <AuthForm mode="signup" /> },
   {
     path: "/",
     Component: Shell,

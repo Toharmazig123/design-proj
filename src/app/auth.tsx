@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { Icon } from "./ui";
+import { supabase } from "./supabase";
 
 const showcases = [
   { image: "/assets/classic-living.png", title: "סלון לאירוח", meta: "קלאסי עכשווי" },
@@ -39,21 +40,76 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-  const submit = (event: React.FormEvent<HTMLFormElement>) => {
+  const submit = async (
+    event: React.FormEvent<HTMLFormElement>
+    ) => {
     event.preventDefault();
+
     const data = new FormData(event.currentTarget);
-    if (!data.get("email") || !data.get("password")) {
-      setError("יש למלא דוא״ל וסיסמה");
-      return;
+
+    const email = String(data.get("email") || "").trim();
+    const password = String(data.get("password") || "");
+    const name = String(data.get("name") || "").trim();
+    const role = String(data.get("role") || "");
+
+    if (!email || !password) {
+        setError("יש למלא דוא״ל וסיסמה");
+        return;
     }
-    if (mode === "signup" && String(data.get("password")).length < 8) {
-      setError("הסיסמה צריכה לכלול לפחות 8 תווים");
-      return;
+
+    if (mode === "signup" && password.length < 8) {
+        setError("הסיסמה צריכה לכלול לפחות 8 תווים");
+        return;
     }
+
     setError("");
     setLoading(true);
-    window.setTimeout(() => navigate("/"), 650);
-  };
+
+    try {
+        if (mode === "signup") {
+        const { data: result, error } =
+            await supabase.auth.signUp({
+            email,
+            password,
+            options: {
+                data: {
+                full_name: name,
+                account_type: role,
+                },
+            },
+            });
+
+        if (error) {
+            setError(error.message);
+            return;
+        }
+
+        if (!result.session) {
+            setError("בדקו את המייל לאישור ההרשמה");
+            return;
+        }
+
+        navigate("/home");
+        } else {
+        const { error } =
+            await supabase.auth.signInWithPassword({
+            email,
+            password,
+            });
+
+        if (error) {
+            setError("כתובת המייל או הסיסמה שגויות, או שהמייל טרם אומת");
+            return;
+        }
+
+        navigate("/home");
+        }
+    } catch {
+        setError("אירעה שגיאה בחיבור לשרת");
+    } finally {
+        setLoading(false);
+    }
+    };
   const signup = mode === "signup";
   return <div className="auth-form-page" dir="rtl">
     <Link className="auth-back" to="/welcome"><Icon name="arrow" size={16} /> חזרה</Link>
@@ -65,7 +121,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
     </section>
     <section className="auth-form-panel">
       <Link className="form-brand" to="/welcome">SPACORA</Link>
-      <span className="demo-badge">סביבת הדגמה · ללא אימות אמיתי</span>
+      
       <h1>{signup ? "יצירת חשבון" : "כניסה לחשבון"}</h1>
       <p>{signup ? "כמה פרטים קצרים ומתחילים לעצב." : "הזינו את הפרטים כדי להמשיך לפרויקטים שלכם."}</p>
       <form onSubmit={submit}>

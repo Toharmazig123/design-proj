@@ -6,6 +6,7 @@ import { CatalogHub, RichProductPage } from "./catalog";
 import { AuthForm, AuthLanding } from "./auth";
 
 export const router = createBrowserRouter([
+  { path: "/", Component: AuthLanding },
   { path: "/welcome", Component: AuthLanding },
   { path: "/login", element: <AuthForm mode="login" /> },
   { path: "/signup", element: <AuthForm mode="signup" /> },
@@ -13,7 +14,7 @@ export const router = createBrowserRouter([
     path: "/",
     Component: Shell,
     children: [
-      { index: true, Component: SimpleHome },
+      { path: "home", Component: SimpleHome },
       { path: "ai", Component: AIStudio },
       { path: "catalog", Component: CatalogHub },
       { path: "product/:id", Component: RichProductPage },
